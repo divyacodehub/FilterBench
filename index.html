@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FilterBench: filtered nearest-neighbor search, measured</title>
+<meta name="description" content="An experimental study of filtered approximate nearest-neighbor search: pre-filtering, post-filtering and inline filtering compared on recall and latency, with every number taken from the benchmark CSV files.">
+<meta name="theme-color" content="#040a14">
+<meta name="author" content="Divya Mehta">
+<meta property="og:title" content="FilterBench: An Experimental Study of Filtered Approximate Nearest-Neighbor Search">
+<meta property="og:description" content="Interactive research site: recall and latency of three filtered vector-search strategies, measured on 50,000 vectors.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23040a14'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%234fd8ee' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23f0a23b'/%3E%3C/svg%3E">
+<!-- Fonts are optional: the site falls back to system fonts if they cannot load. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="#hero" aria-label="FilterBench, back to the top"><span class="brand-mark" aria-hidden="true"></span><span class="t">FilterBench</span></a>
+    <ul class="nav-links" id="navLinks">
+      <li><a href="#motivation">Question</a></li>
+      <li><a href="#concepts">Concepts</a></li>
+      <li><a href="#how">Search lab</a></li>
+      <li><a href="#method">Method</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#findings">Findings</a></li>
+      <li><a href="#limits">Limits</a></li>
+      <li><a href="#repro">Reproduce</a></li>
+      <li><a href="#refs">References</a></li>
+    </ul>
+    <div class="nav-tools">
+      <button class="icon-btn" id="motionToggle" type="button" aria-pressed="false" title="Turn animations down or off">Reduce motion</button>
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
+    </div>
+  </div>
+</header>
+
+<nav class="rail" id="rail" aria-label="Sections"></nav>
+
+<main id="main">
+
+<!-- ================================================================ HERO -->
+<section id="hero" class="hero" aria-label="FilterBench introduction" data-title="Top">
+  <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="wrap hero-inner">
+    <p class="hero-kicker">An undergraduate experimental study</p>
+    <h1 class="hero-title">FilterBench</h1>
+    <p class="hero-sub">Filtered approximate nearest-neighbor search: what happens to recall and speed when a vector query also has to satisfy a condition.</p>
+    <p class="hero-summary" id="heroSummary"></p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#results">Explore the measurements</a>
+      <a class="btn" href="#how">Try the search lab</a>
+      <a class="btn ghost" href="#repro">Read the report</a>
+    </div>
+    <dl class="hero-stats" id="heroStats"></dl>
+  </div>
+  <p class="hero-note">Conceptual illustration: a layered graph index searched by a greedy walk. Random positions, not the 128-dimensional benchmark data.</p>
+  <div class="hero-legend" aria-hidden="true"><span><i style="--c:#ecf6ff"></i>query</span><span><i style="--c:#f0a23b"></i>search path</span><span><i style="--c:#3fcdb8"></i>nearest found</span><span><i style="--c:#4090d8"></i>index node</span></div>
+</section>
+
+<!-- ============================================================ QUESTION -->
+<section id="motivation" class="sec" data-title="Question">
+  <div class="wrap">
+    <header class="sec-head rv"><h2>The question behind FilterBench</h2><p class="lede">Vector search is rarely asked for the nearest items overall. It is asked for the nearest items that also satisfy a condition.</p></header>
+    <div class="split">
+      <div class="rv" id="introText"></div>
+      <div class="rv" id="motivationText"></div>
+    </div>
+    <div class="rv" style="margin-top:clamp(36px,6vh,72px)">
+      <blockquote class="question" id="rq"></blockquote>
+      <div class="qgrid" id="subq"></div>
+    </div>
+    <div class="glass abstract rv" style="margin-top:clamp(36px,6vh,72px)" id="abstractPanel"></div>
+  </div>
+</section>
+
+<!-- ============================================================ CONCEPTS -->
+<section id="concepts" class="sec band" data-title="Concepts">
+  <div class="wrap">
+    <header class="sec-head rv"><h2>The ideas you need</h2><p class="lede">Four concepts explain every chart on this page: how strict the filter is, how the filter relates to the vector space, how each strategy works, and how success is scored.</p></header>
+
+    <div class="split even">
+      <div class="rv">
+        <h3>Filter selectivity</h3>
+        <p class="sub-lede" style="margin-top:8px">Selectivity is the share of vectors that pass the filter. At 50% half the collection is eligible; at 0.1% only 50 of 50,000 vectors are. Strict filters are where the strategies separate.</p>
+        <div id="selDemo"></div>
+      </div>
+      <div class="rv">
+        <h3>Attribute and vector correlation</h3>
+        <p class="sub-lede" style="margin-top:8px">If the label is unrelated to position (random labels), matching vectors are spread through the whole space. If it follows position (correlated labels), they form one region, and a query far from that region has no matching vectors nearby. The benchmark tests both; a schematic of how they are built is in the <a href="#distributions">label types</a> section, with the measured check that the correlation exists.</p>
+      </div>
+    </div>
+
+    <h3 class="sub-head rv">The three strategies</h3>
+    <p class="sub-lede rv">All three answer the same query on the same index. They differ in when the filter is applied. <span class="badge concept">Conceptual diagram</span></p>
+    <div class="rv" id="strategyFlows"></div>
+
+    <div class="split even" style="margin-top:clamp(36px,6vh,64px)">
+      <div class="rv">
+        <h3>How a layered graph index is searched</h3>
+        <p class="sub-lede" style="margin-top:8px">HNSW stores vectors as a graph in several layers. Upper layers hold few nodes and allow long jumps; the search moves greedily towards the query on each layer, drops down, and finishes on the bottom layer, which holds every vector. Because the graph was built without knowing the filter, a filter can cut the paths the search relies on.</p>
+        <span class="badge concept">Conceptual diagram, not benchmark data</span>
+      </div>
+      <div class="glass pad rv" id="layersDiagram"></div>
+    </div>
+
+    <h3 class="sub-head rv">How success is scored</h3>
+    <div class="grid2 rv" id="metricDiagram"></div>
+
+    <details class="acc rv" style="margin-top:28px" id="bgAcc"><summary>Background on ANN search and HNSW (established research, summarized in the report)</summary><div class="acc-body" id="bgText"></div></details>
+
+    <h3 class="sub-head rv">Terms used on this page</h3>
+    <dl class="gloss rv">
+      <div><dt>ANN</dt><dd>Approximate nearest-neighbor search: finds vectors very close to the query much faster than comparing with all of them, at the price of sometimes missing a true neighbor.</dd></div>
+      <div><dt>HNSW</dt><dd>Hierarchical Navigable Small World graph: the layered graph index described above (reference 1).</dd></div>
+      <div><dt>k</dt><dd>How many neighbors are requested. Here k = 10.</dd></div>
+      <div><dt>Recall@10</dt><dd>The share of the true 10 nearest matching vectors that a method returned.</dd></div>
+      <div><dt>ef</dt><dd>HNSW's search breadth: how many candidates it keeps while searching. Larger is slower and usually more accurate.</dd></div>
+      <div><dt>Over-fetch</dt><dd>For post-filtering: asking the index for k × factor candidates so that enough survive the filter.</dd></div>
+      <div><dt>Label homophily</dt><dd>The share of a matching vector's nearest neighbors that also match. High means the labels follow the geometry.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- ============================================================ HOW IT WORKS -->
+<section id="how" class="sec" data-title="Search lab">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Search lab</h2>
+      <p class="lede">The same query under each strategy, on a small 3-D model you can rotate, step through and rearrange. Then compare with the measured data below.</p>
+    </header>
+    <div class="grid3 rv" id="strategyCards"></div>
+
+    <div class="rv" style="margin-top:28px">
+      <div class="lab" id="lab">
+        <div class="lab-view" id="labView">
+          <span class="badge concept lab-tag frost">Conceptual illustration, not benchmark data</span>
+          <div class="lab-view-tools"><button class="btn small frost" type="button" id="labResetView">Reset view</button><button class="btn small frost" type="button" id="labAuto" aria-pressed="true">Auto-rotate</button></div>
+          <canvas id="labCanvas" role="img" aria-label="Interactive 3-D model of nearest-neighbor search with a metadata filter. Controls are on the right."></canvas>
+          <div class="lab-live frost" id="labLive" aria-live="polite"></div>
+          <div class="lab-hud" id="labHud"></div>
+          <div class="transport frost" role="group" aria-label="Replay controls">
+            <button class="btn small" type="button" id="labPlay" aria-pressed="false">Play</button>
+            <button class="btn small" type="button" id="labStepBack" aria-label="Step back">Back</button>
+            <button class="btn small" type="button" id="labStepFwd" aria-label="Step forward">Forward</button>
+            <input type="range" id="labScrub" min="0" max="100" step="1" value="0" aria-label="Position in the search replay">
+            <span class="step-txt" id="labStepText"></span>
+          </div>
+        </div>
+        <div class="glass lab-panel" id="labPanel">
+          <div class="field"><span class="flab">Search strategy</span>
+            <div class="seg" role="group" aria-label="Search strategy" id="labStrategy"></div></div>
+          <div class="field"><span class="flab">Which vectors carry the filter label</span>
+            <div class="seg" role="group" aria-label="Label distribution" id="labDist"></div></div>
+          <div class="field"><span class="flab">Filter selectivity (share of the 2,000 points that match)</span>
+            <div class="seg" role="group" aria-label="Selectivity" id="labSel"></div></div>
+          <div class="field" id="labOverfetchField"><label for="labOverfetch">Post-filter over-fetch: <b class="mono" id="labOverfetchVal"></b></label>
+            <input type="range" id="labOverfetch" min="0" max="5" step="1" value="3"></div>
+          <div class="field"><span class="flab">Query point</span>
+            <div class="seg" role="group" aria-label="Pointer tool" id="labTool"></div>
+            <div class="seg" role="group" aria-label="Query presets" id="labPreset" style="margin-top:6px"></div></div>
+          <div class="lab-explain" id="labExplain"></div>
+          <div class="lab-legend" id="labLegend"></div>
+          <button class="btn" type="button" id="labReplay">Restart the search</button>
+        </div>
+      </div>
+      <p class="note" style="margin-top:16px" id="labCaveat"></p>
+    </div>
+    <div class="rv" style="margin-top:24px" id="clarify"></div>
+  </div>
+</section>
+
+<!-- ================================================================ METHOD -->
+<section id="method" class="sec band" data-title="Method">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>How the benchmark was run</h2>
+      <p class="lede">One grid of measurements, three strategies, identical queries and filters for every method. Everything below is taken from the report and the saved run configuration.</p>
+    </header>
+    <div class="glass pad rv" style="margin-bottom:24px"><h3 style="margin-bottom:6px">The experiment, step by step</h3><span class="badge concept" style="margin:6px 0 14px">Conceptual diagram of the pipeline; the numbers come from the run</span><div id="pipeline"></div></div>
+    <div class="split">
+      <div class="glass pad rv"><h3 style="margin-bottom:6px">The measurement grid</h3>
+        <p style="color:var(--ink-dim);font-size:.95rem" id="gridCaption"></p>
+        <div class="cell-matrix" id="cellMatrix" aria-hidden="true"></div>
+        <div class="legend" style="margin-top:14px" id="gridLegend"></div></div>
+      <div class="glass pad rv"><h3 style="margin-bottom:14px">Configuration of this run</h3><dl class="kv" id="configKv"></dl></div>
+    </div>
+    <div class="grid2 rv" style="margin-top:24px">
+      <div><h3 style="margin-bottom:14px">Dataset generation</h3><div id="datasetAcc"></div></div>
+      <div><h3 style="margin-bottom:14px">Measurement method</h3><div id="methodAcc"></div></div>
+    </div>
+    <div class="grid2 rv" style="margin-top:24px">
+      <div><h3 style="margin-bottom:14px">Experimental setup</h3><div class="glass pad"><dl class="kv" id="setupKv"></dl></div></div>
+      <div><h3 style="margin-bottom:14px">Software and hardware of the run</h3><div class="glass pad"><dl class="kv" id="methodEnv"></dl><p class="small" style="margin:12px 0 0">Recorded automatically in <code>config_used.json</code>. The report does not record memory, clock speed or core count; they are not shown because they are not in the data.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- =============================================================== RESULTS -->
+<section id="results" class="sec" data-title="Results">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Measured results</h2>
+      <p class="lede">Every point is one row of <code>summary.csv</code>: the mean over 200 queries on 50,000 vectors. Choose a metric, label type and strategies. Hover, or use the arrow keys on the chart, for exact values.</p>
+    </header>
+    <div class="glass chart-card rv">
+      <div class="controls" id="exploreControls"></div>
+      <div class="legend" id="exploreLegend"></div>
+      <div class="chart-wrap" id="exploreChart"></div>
+      <div class="between" style="margin-top:12px"><span class="badge measured">Measured data, summary.csv</span><span><button class="chip" id="exploreCiBtn" type="button" aria-pressed="false">Show 95% intervals</button> <button class="chip" id="exploreCsvBtn" type="button">Download this view as CSV</button> <button class="chip" id="exploreTableBtn" type="button" aria-pressed="false">Show as table</button></span></div>
+      <p class="small" id="exploreNote" hidden style="margin:10px 0 0"></p>
+      <div id="exploreTable" hidden></div>
+    </div>
+    <div class="rv" style="margin-top:20px"><div class="glass pad" id="detailCard"></div></div>
+  </div>
+</section>
+
+<section id="compare" class="sec" data-title="Comparison" data-nav="results">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Recall and latency side by side</h2>
+      <p class="lede">The same measurements as a grid, then the effect of post-filter over-fetching (Experiment 4), then the original figures produced by the benchmark.</p>
+    </header>
+    <div class="glass chart-card rv">
+      <div class="controls" id="heatControls"></div>
+      <div class="stack">
+        <div><h3 style="font-size:1.1rem;margin-bottom:10px">Recall@10</h3><div class="tbl-wrap" id="heatRecall"></div></div>
+        <div><h3 style="font-size:1.1rem;margin-bottom:10px">Mean latency per query (ms)</h3><div class="tbl-wrap" id="heatLatency"></div></div>
+      </div>
+      <p class="note" style="margin-top:16px" id="heatNote"></p>
+    </div>
+
+    <div class="glass chart-card rv" style="margin-top:26px">
+      <h3 style="margin-bottom:6px">Experiment 4: post-filter over-fetching</h3>
+      <p style="color:var(--ink-dim);font-size:.95rem;max-width:80ch">Post-filtering fetches <code>k × factor</code> candidates, then discards those that fail the filter. hnswlib also requires <code>ef ≥ k × factor</code>. Because the base <code>efSearch</code> is 200, the effective <code>ef</code> is 200 for factors ×1 to ×20 and 500 only for ×50 (see the table). The ×50 point is therefore the only one where more candidates and a wider graph search change together.</p>
+      <div class="controls" id="ofControls"></div>
+      <div class="legend" id="ofLegend"></div>
+      <div class="grid2">
+        <div><div class="chart-wrap" id="ofRecall"></div></div>
+        <div><div class="chart-wrap" id="ofLatency"></div></div>
+      </div>
+      <div class="tbl-wrap" style="margin-top:14px" id="ofTable"></div>
+    </div>
+
+    <div class="rv" style="margin-top:28px">
+      <h3 style="margin-bottom:6px">Original benchmark figures</h3>
+      <p style="color:var(--ink-dim);font-size:.95rem">Generated by <code>src/visualization.py</code> in the benchmark run itself and shown unchanged. Click one to enlarge.</p>
+      <div class="gallery" id="gallery"></div>
+    </div>
+  </div>
+</section>
+
+<section id="distributions" class="sec" data-title="Label types" data-nav="results">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Random labels versus clustered labels</h2>
+      <p class="lede">Experiment 3 asks whether it matters that the metadata label is related to where a vector sits. Random labels ignore position; correlated labels mark one compact region of the vector space.</p>
+    </header>
+    <div class="split">
+      <div class="glass pad rv">
+        <h3 style="margin-bottom:6px">How the two label types are built</h3>
+        <span class="badge concept" style="margin:6px 0 12px">Schematic in 2-D, not benchmark data</span>
+        <div id="labelSchematic"></div>
+        <p style="font-size:.93rem;color:var(--ink-dim);margin-top:12px" id="labelSchematicCaption"></p>
+      </div>
+      <div class="glass pad rv">
+        <h3 style="margin-bottom:6px">Was the correlation actually created?</h3>
+        <p style="font-size:.93rem;color:var(--ink-dim);max-width:60ch">For matching vectors, the share of their 10 nearest neighbors that also match (label homophily), measured on the generated dataset. Random labels should sit near the selectivity; correlated labels should sit far above it.</p>
+        <div class="controls" style="margin-bottom:6px" id="homControls"></div>
+        <div class="chart-wrap" id="homChart"></div>
+        <span class="badge measured">Measured data, dataset_validation.csv</span>
+      </div>
+    </div>
+    <div class="glass chart-card rv" style="margin-top:24px">
+      <div class="controls" id="distControls"></div>
+      <div class="legend" id="distLegend"></div>
+      <div class="grid3" id="distCharts"></div>
+      <p style="font-size:.88rem;color:var(--ink-mute);margin:12px 0 0">Solid lines with filled markers: random labels. Dashed lines with hollow markers: cluster-correlated labels.</p>
+    </div>
+    <div class="rv" style="margin-top:22px"><h3 style="margin-bottom:6px">Difference between the two label types</h3>
+      <p style="color:var(--ink-dim);font-size:.93rem;max-width:80ch">Computed from <code>summary.csv</code> by this page: correlated minus random for Recall@10, and the ratio of mean latencies (correlated divided by random).</p>
+      <div class="tbl-wrap" id="deltaTable"></div></div>
+  </div>
+</section>
+
+<section id="landscape" class="sec" data-title="3-D data" data-nav="results">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Post-filtering in three dimensions</h2>
+      <p class="lede">The post-filter measurements as a lattice: selectivity along one axis, over-fetch factor along the other, recall or latency as height. Each vertex is one measured configuration; lines join measured neighbours and nothing is interpolated.</p>
+    </header>
+    <div class="surf rv">
+      <div class="surf-view" id="surfView">
+        <span class="badge measured surf-tag frost">Measured data, summary.csv</span>
+        <canvas id="surfCanvas" tabindex="0" role="img" aria-label="3-D plot of measured post-filter results"></canvas>
+        <div id="surfLabels"></div>
+      </div>
+      <div class="glass surf-side">
+        <div class="controls" id="surfControls" style="flex-direction:column;align-items:stretch;margin:0"></div>
+        <div id="surfReadout"></div>
+        <div class="between"><button class="btn small" type="button" id="surfReset">Reset view</button><button class="chip" id="surfTableBtn" type="button" aria-pressed="false">Show as table</button></div>
+      </div>
+    </div>
+    <div id="surfTable" hidden class="rv"></div>
+    <p class="note rv" style="margin-top:16px">Drag to rotate; click a vertex or use the arrow keys to select one. On the latency view the height is logarithmic, so equal steps up mean equal ratios. The plot is a view of the same numbers as the tables above, not an additional experiment.</p>
+  </div>
+</section>
+
+<!-- =============================================================== FINDINGS -->
+<section id="findings" class="sec band" data-title="Findings">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Findings and interpretation</h2>
+      <p class="lede">What was measured, kept apart from what we make of it. The verdicts on the report's five hypotheses are interpretation, and they are stated with the criteria used.</p>
+    </header>
+    <div class="note warn rv" id="statusNote"></div>
+
+    <h3 class="sub-head rv">Measured readouts</h3>
+    <div class="readouts rv" id="readouts"></div>
+
+    <h3 class="sub-head rv">The five hypotheses</h3>
+    <p class="sub-lede rv" id="verdictRules"></p>
+    <div class="verdict-bar rv" id="verdictBar"></div>
+    <div id="hypotheses"></div>
+
+    <h3 class="sub-head rv">Answers to the report's five questions</h3>
+    <div id="qaList"></div>
+
+    <h3 class="sub-head rv">Which configuration is fastest at a given recall?</h3>
+    <p class="sub-lede rv">Choose the recall you need. For each selectivity, the table lists the configuration with the lowest latency that reached at least that mean Recall@10 in this run. Nothing is interpolated: only the 8 measured configurations per setting are considered.</p>
+    <div class="glass chart-card rv">
+      <div class="controls" id="tunerControls"></div>
+      <div class="tbl-wrap" id="tunerTable"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ LIMITS -->
+<section id="limits" class="sec" data-title="Limits">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Limitations and future work</h2>
+      <p class="lede">What these results can and cannot tell you. Limitations from the report are quoted; additions made while completing it are marked.</p>
+    </header>
+    <div class="limit-groups rv" id="limitGroups"></div>
+    <h3 class="sub-head rv">Possible extensions</h3>
+    <p class="sub-lede rv" id="nextSteps"></p>
+    <ul class="ext rv" id="extList"></ul>
+    <div class="glass pad rv" style="margin-top:28px"><h3 style="margin-bottom:8px">Notes on this run's data</h3><span class="badge measured" style="margin-bottom:10px">Computed by this page from the CSV files</span><ul id="dataNotes" style="max-width:none"></ul></div>
+  </div>
+</section>
+
+<!-- ================================================================== REPRO -->
+<section id="repro" class="sec band" data-title="Reproduce">
+  <div class="wrap">
+    <header class="sec-head rv">
+      <h2>Reproduce it and read the report</h2>
+      <p class="lede">Fixed seeds, saved configurations and raw per-query measurements. The report states that recall values are identical across repeated runs of the same seed (not re-tested here); latency depends on the machine.</p>
+    </header>
+    <div id="downloads"></div>
+
+    <div class="split" style="margin-top:clamp(32px,5vh,56px)">
+      <div class="rv">
+        <h3 style="margin-bottom:12px">How another researcher can reproduce the experiments</h3>
+        <ol class="steps" id="reproSteps"></ol>
+      </div>
+      <div class="rv stack">
+        <div><h3 style="margin-bottom:10px">Install (Windows PowerShell)</h3><div style="position:relative"><pre class="code" id="cmdInstall"></pre></div></div>
+        <div><h3 style="margin-bottom:10px">Run</h3><div style="position:relative"><pre class="code" id="cmdRun"></pre></div></div>
+        <div><h3 style="margin-bottom:10px">Environment of this run</h3><dl class="kv glass pad" id="envKv"></dl></div>
+      </div>
+    </div>
+    <div class="rv" style="margin-top:34px"><h3 style="margin-bottom:6px">Check the data behind this page</h3>
+      <p style="color:var(--ink-dim);max-width:75ch">Every number on this page is generated by <code>tools/build_data.py</code> from the files in <code>data/raw/</code>. Compare these SHA-256 fingerprints with the files you get from your own run (<code>Get-FileHash -Algorithm SHA256 results\raw\summary.csv</code> in PowerShell). Recall values should match exactly; latency values will not.</p>
+      <div class="tbl-wrap"><table class="tbl" id="hashTable"></table></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ REFERENCES -->
+<section id="refs" class="sec" data-title="References">
+  <div class="wrap">
+    <header class="sec-head rv"><h2>References</h2><p class="lede">With the verification status of each entry, so you can see what was checked and what was not.</p></header>
+    <ol class="refs rv" id="refList"></ol>
+    <div class="note rv" id="refNote" style="margin-top:20px"></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p id="footMain">FilterBench is an undergraduate experimental study. It benchmarks existing techniques and does not propose a new algorithm.</p>
+    <p id="footMeta"></p>
+  </div>
+</footer>
+
+<dialog class="lightbox" id="lightbox"><img alt="" id="lightboxImg"><form method="dialog" style="text-align:right;margin-top:10px"><button class="btn" type="submit">Close</button></form></dialog>
+<noscript><p style="padding:24px;position:relative;z-index:5">This site needs JavaScript to show its charts and 3-D views. The raw data is in the <code>data/raw</code> folder and the report is in <code>downloads/</code>.</p></noscript>
+
+<script src="site.config.js"></script>
+<script src="js/data.generated.js"></script>
+<script src="js/util.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/lab.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/sections.js"></script>
+<script src="js/concepts.js"></script>
+<script src="js/results.js"></script>
+<script src="js/surface3d.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "mode": "full",
+    "seed": 42,
+    "k": 10,
+    "selectivities": [
+      0.001,
+      0.01,
+      0.05,
+      0.1,
+      0.25,
+      0.5
+    ],
+    "overfetch_factors": [
+      1,
+      2,
+      5,
+      10,
+      20,
+      50
+    ],
+    "postfilter_default_factor": 10,
+    "hnsw_m": 16,
+    "hnsw_ef_construction": 200,
+    "hnsw_ef_search": 200,
+    "num_threads": 1,
+    "build_threads": 1,
+    "warmup_queries": 20,
+    "cluster_count": 50,
+    "center_std": 1.0,
+    "noise_std": 0.6,
+    "validation_sample": 200,
+    "num_vectors": 50000,
+    "dimension": 128,
+    "num_queries": 200
+  },
+  "environment": {
+    "timestamp_utc": "2026-12-10T16:18:51+00:00",
+    "python": "3.13.15",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "hnswlib": "0.8.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel"
+  }
+}

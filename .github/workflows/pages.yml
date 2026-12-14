@@ -1,0 +1,30 @@
+# Publishes the site to GitHub Pages whenever you push to main.
+# One-time setup: in the repository go to Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Deploy site to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the data file matches the CSV files
+        run: python3 tools/build_data.py && python3 tools/complete_report.py && git diff --exit-code js/data.generated.js downloads/FilterBench_research_report_completed.md downloads/report_changes.diff
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4

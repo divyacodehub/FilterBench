@@ -1,0 +1,2 @@
+num_vectors,dimension,hnsw_m,hnsw_ef_construction,build_threads,build_seconds,hnswlib_version
+50000,128,16,200,1,8.614427399996202,0.8.0
