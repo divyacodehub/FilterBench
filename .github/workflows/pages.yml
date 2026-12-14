@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check that the data file matches the CSV files
-        run: python3 tools/build_data.py && python3 tools/complete_report.py && git diff --exit-code js/data.generated.js downloads/FilterBench_research_report_completed.md downloads/report_changes.diff
+        run: python3 tools/build_data_fixed.py && python3 tools/complete_report.py && git diff --exit-code js/data.generated.js downloads/FilterBench_research_report_completed.md downloads/report_changes.diff
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
