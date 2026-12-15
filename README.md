@@ -3,6 +3,10 @@
 An interactive site for the research project **FilterBench: An Experimental Study of Filtered Approximate Nearest-Neighbor Search**.
 It is plain HTML, CSS and JavaScript. There is no build step, no backend and no paid service.
 
+**Live Website:** https://divyacodehub.github.io/FilterBench/
+
+**GitHub Repository:** https://github.com/divyacodehub/FilterBench
+
 Every number on the site is read from the benchmark's own CSV files (`data/raw/`). Illustrations that are *not* measurements
 (the hero point cloud, the 3-D search lab, the 2-D label schematic) are marked "conceptual" on the page.
 
