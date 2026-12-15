@@ -50,7 +50,9 @@ def read_csv(path: Path):
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Normalize line endings so checksums match on Windows and Linux.
+    content = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(content).hexdigest()
 
 
 # ------------------------------------------------------- tiny Markdown -> HTML
